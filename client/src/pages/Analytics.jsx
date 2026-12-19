@@ -259,7 +259,7 @@ function Analytics() {
               label="Trend Period"
               onChange={(event) => setMonths(Number(event.target.value))}
             >
-              <MenuItem value={3}>Last 3 months</MenuItem>
+              <MenuItem value={3}>Last 3 monthsss</MenuItem>
               <MenuItem value={6}>Last 6 months</MenuItem>
               <MenuItem value={12}>Last 12 months</MenuItem>
             </Select>

@@ -1,0 +1,305 @@
+/* Main application layout */
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f5f7fb;
+}
+
+/* Sidebar */
+.desktop-drawer {
+  width: 250px;
+  flex-shrink: 0;
+}
+
+.desktop-drawer .MuiDrawer-paper,
+.mobile-drawer .MuiDrawer-paper {
+  background: #111827;
+  color: #ffffff;
+  border: none;
+}
+
+.sidebar-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 24px 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 32px;
+}
+
+.brand-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #2563eb;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.brand-title {
+  color: #ffffff;
+  font-size: 19px;
+}
+
+.brand-subtitle {
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.menu-heading {
+  padding: 12px 12px 8px;
+  color: #9ca3af;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.sidebar-menu {
+  padding-top: 4px;
+}
+
+.sidebar-link {
+  color: #cbd5e1 !important;
+  border-radius: 9px !important;
+  margin: 3px 0;
+  min-height: 46px;
+}
+
+.sidebar-link .MuiListItemIcon {
+  color: inherit;
+  min-width: 40px;
+}
+
+.sidebar-link.active {
+  color: #ffffff !important;
+  background: #2563eb !important;
+}
+
+.sidebar-link:hover {
+  background: #263449;
+}
+
+.sidebar-divider {
+  border-color: #374151 !important;
+  margin: 16px 0 !important;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 20px 12px 4px;
+  color: #9ca3af;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Main content */
+.main-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.page-content {
+  padding: 28px;
+}
+
+/* Top navigation */
+.topbar {
+  background: #ffffff !important;
+  color: #172033 !important;
+  border-bottom: 1px solid #e8edf4;
+}
+
+.topbar-toolbar {
+  min-height: 76px !important;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.topbar-title {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f5f7fb;
+  padding: 8px 12px;
+  border-radius: 9px;
+  width: 230px;
+}
+
+.profile-avatar {
+  background: #2563eb !important;
+}
+
+.profile-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.mobile-menu-button {
+  display: none !important;
+}
+
+.mobile-drawer {
+  display: none;
+}
+
+/* Dashboard */
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.dashboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summary-card,
+.chart-card,
+.transactions-card {
+  height: 100%;
+  border: 1px solid #e8edf4;
+  box-shadow: 0 3px 15px rgba(15, 23, 42, 0.035) !important;
+}
+
+.summary-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.summary-icon {
+  width: 43px !important;
+  height: 43px !important;
+}
+
+.summary-amount {
+  margin: 17px 0 8px !important;
+  font-weight: 800 !important;
+  font-size: 23px !important;
+}
+
+.charts-section {
+  margin-top: 0 !important;
+}
+
+.chart-container {
+  height: 290px;
+  margin-top: 22px;
+  width: 100%;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.transaction-list {
+  margin-top: 12px;
+}
+
+.transaction-row,
+.transaction-left {
+  display: flex;
+  align-items: center;
+}
+
+.transaction-row {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.transaction-row:last-child {
+  border-bottom: none;
+}
+
+.transaction-left {
+  gap: 13px;
+}
+
+.transaction-icon {
+  background: #eff4ff !important;
+  color: #2563eb !important;
+}
+
+/* Responsive layout */
+@media (max-width: 900px) {
+  .desktop-drawer {
+    display: none;
+  }
+
+  .mobile-drawer {
+    display: block;
+  }
+
+  .mobile-menu-button {
+    display: inline-flex !important;
+  }
+
+  .page-content {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar-toolbar {
+    padding: 0 12px !important;
+  }
+
+  .topbar-title {
+    font-size: 14px !important;
+  }
+
+  .search-box,
+  .profile-info {
+    display: none;
+  }
+
+  .topbar-actions {
+    gap: 8px;
+  }
+
+  .page-content {
+    padding: 14px;
+  }
+
+  .dashboard-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .summary-amount {
+    font-size: 21px !important;
+  }
+
+  .chart-container {
+    height: 250px;
+  }
+}

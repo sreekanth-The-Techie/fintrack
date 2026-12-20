@@ -22,6 +22,8 @@ import {
   LogoutRounded,
   SwapHorizRounded,
   AutorenewRounded,
+  CompareArrowsRounded,
+  CloudUpload,
 } from "@mui/icons-material";
 
 import { logout } from "../../features/auth/authSlice";
@@ -55,6 +57,16 @@ const menuItems = [
     label: "Transfers",
     path: "/transfers",
     icon: <SwapHorizRounded />,
+  },
+  {
+    label: "Reconciliation",
+    path: "/reconciliation",
+    icon: <CompareArrowsRounded />,
+  },
+  {
+    label: "Bank Statement Import",
+    path: "/bank-statement-import",
+    icon: <CloudUpload />,
   },
   { label: "Analytics", path: "/analytics", icon: <AnalyticsRounded /> },
   { label: "Categories", path: "/categories", icon: <CategoryRounded /> },

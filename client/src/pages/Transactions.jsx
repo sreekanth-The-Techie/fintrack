@@ -32,6 +32,8 @@ import {
   DeleteOutlineRounded,
   EditOutlined,
   SearchRounded,
+  FileDownloadRounded,
+  PictureAsPdfRounded,
 } from "@mui/icons-material";
 
 import {
@@ -43,6 +45,11 @@ import {
 
 import { getCategories } from "../services/categoryService";
 import { getAccounts } from "../services/accountService";
+
+import {
+  exportTransactionsCSV,
+  exportTransactionsPDF,
+} from "../services/transactionExportService";
 
 // Initial transaction form values.
 const initialForm = {
@@ -88,6 +95,9 @@ function Transactions() {
 
   // Track form submission.
   const [saving, setSaving] = useState(false);
+
+  // Track CSV/PDF export state.
+  const [exporting, setExporting] = useState("");
 
   // Load transactions, categories and accounts.
   const loadPageData = async () => {
@@ -256,6 +266,40 @@ function Transactions() {
     }
   };
 
+  // Export transactions as CSV.
+  const handleExportCSV = async () => {
+    try {
+      setExporting("csv");
+      setError("");
+
+      const filters = filterType === "all" ? {} : { type: filterType };
+
+      await exportTransactionsCSV(filters);
+    } catch (err) {
+      console.error("CSV export error:", err);
+      setError("Unable to export CSV. Please try again.");
+    } finally {
+      setExporting("");
+    }
+  };
+
+  // Export transactions as PDF.
+  const handleExportPDF = async () => {
+    try {
+      setExporting("pdf");
+      setError("");
+
+      const filters = filterType === "all" ? {} : { type: filterType };
+
+      await exportTransactionsPDF(filters);
+    } catch (err) {
+      console.error("PDF export error:", err);
+      setError("Unable to export PDF. Please try again.");
+    } finally {
+      setExporting("");
+    }
+  };
+
   // Format amounts as Indian Rupees.
   const formatAmount = (amount) => {
     return new Intl.NumberFormat("en-IN", {
@@ -277,7 +321,7 @@ function Transactions() {
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
-      {/* Page heading and add transaction button. */}
+      {/* Page heading and action buttons. */}
       <Box
         sx={{
           display: "flex",
@@ -298,13 +342,42 @@ function Transactions() {
           </Typography>
         </Box>
 
-        <Button
-          variant="contained"
-          startIcon={<AddRounded />}
-          onClick={handleAdd}
+        <Box
+          sx={{
+            display: "flex",
+            gap: 1,
+            flexWrap: "wrap",
+            alignItems: "center",
+          }}
         >
-          Add Transaction
-        </Button>
+          <Button
+            variant="outlined"
+            color="success"
+            startIcon={<FileDownloadRounded />}
+            onClick={handleExportCSV}
+            disabled={Boolean(exporting)}
+          >
+            {exporting === "csv" ? "Exporting..." : "Export CSV"}
+          </Button>
+
+          <Button
+            variant="outlined"
+            color="error"
+            startIcon={<PictureAsPdfRounded />}
+            onClick={handleExportPDF}
+            disabled={Boolean(exporting)}
+          >
+            {exporting === "pdf" ? "Exporting..." : "Export PDF"}
+          </Button>
+
+          <Button
+            variant="contained"
+            startIcon={<AddRounded />}
+            onClick={handleAdd}
+          >
+            Add Transaction
+          </Button>
+        </Box>
       </Box>
 
       {/* Display backend errors. */}

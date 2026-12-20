@@ -20,6 +20,9 @@ import Accounts from "./pages/Accounts";
 import Settings from "./pages/Settings";
 import Transfers from "./pages/Transfers";
 import RecurringTransactions from "./pages/RecurringTransactions";
+import Reconciliation from "./pages/Reconciliation";
+
+import BankStatementImport from "./pages/BankStatementImport";
 // Temporary placeholder pages.
 function PlaceholderPage({ title }) {
   return (
@@ -51,6 +54,11 @@ function ProtectedLayout() {
           path="/recurring-transactions"
           element={<RecurringTransactions />}
         />
+        <Route
+          path="/bank-statement-import"
+          element={<BankStatementImport />}
+        />
+        <Route path="/reconciliation" element={<Reconciliation />} />
 
         <Route path="/budgets" element={<Budgets />} />
         <Route path="/analytics" element={<Analytics />} />

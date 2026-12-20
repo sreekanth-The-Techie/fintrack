@@ -1,7 +1,7 @@
 const { pool } = require("../config/db");
 const { parse } = require("csv-parse/sync");
 
-// Validate YYYY-MM-DD date format.
+// Validate YYYY-MM-DD dates.
 const isValidDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
 
@@ -12,21 +12,14 @@ const isValidDate = (value) => {
   );
 };
 
-// Upload and process bank statement.
+// Upload and process a bank statement CSV.
 const uploadBankStatement = async (req, res) => {
   let connection;
 
   try {
-    // Get authenticated user and account ID.
     const userId = Number(req.user?.id);
     const accountId = Number(req.body?.account_id);
 
-    // Temporary debugging.
-    console.log("JWT USER:", req.user);
-    console.log("AUTHENTICATED USER ID:", userId);
-    console.log("ACCOUNT ID:", accountId);
-
-    // Validate authentication.
     if (!Number.isSafeInteger(userId) || userId <= 0) {
       return res.status(401).json({
         success: false,
@@ -34,7 +27,6 @@ const uploadBankStatement = async (req, res) => {
       });
     }
 
-    // Validate account ID.
     if (!Number.isSafeInteger(accountId) || accountId <= 0) {
       return res.status(400).json({
         success: false,
@@ -42,7 +34,6 @@ const uploadBankStatement = async (req, res) => {
       });
     }
 
-    // Validate uploaded CSV.
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -50,7 +41,7 @@ const uploadBankStatement = async (req, res) => {
       });
     }
 
-    // Verify account ownership.
+    // Verify that the account belongs to the logged-in user.
     const [accounts] = await pool.execute(
       "SELECT id FROM accounts WHERE id = ? AND user_id = ?",
       [accountId, userId],
@@ -73,7 +64,6 @@ const uploadBankStatement = async (req, res) => {
       relax_column_count: false,
     });
 
-    // Check empty CSV.
     if (!records.length) {
       return res.status(400).json({
         success: false,
@@ -81,9 +71,7 @@ const uploadBankStatement = async (req, res) => {
       });
     }
 
-    // Validate CSV columns.
     const requiredColumns = ["date", "description", "amount", "type"];
-
     const availableColumns = Object.keys(records[0]);
 
     const missingColumns = requiredColumns.filter(
@@ -97,17 +85,15 @@ const uploadBankStatement = async (req, res) => {
       });
     }
 
-    // Validate transaction records.
+    // Validate all CSV records before inserting anything.
     const preparedRows = [];
     const errors = [];
 
     records.forEach((record, index) => {
       const rowNumber = index + 2;
-
       const date = String(record.date || "").trim();
       const description = String(record.description || "").trim();
-      const amountText = String(record.amount || "").replace(/,/g, "");
-      const amount = Number(amountText);
+      const amount = Number(String(record.amount || "").replace(/,/g, ""));
       const type = String(record.type || "")
         .trim()
         .toLowerCase();
@@ -128,12 +114,22 @@ const uploadBankStatement = async (req, res) => {
         errors.push(`Row ${rowNumber}: Invalid transaction type.`);
       }
 
-      preparedRows.push({
-        date,
-        description,
-        amount,
-        type,
-      });
+      if (
+        isValidDate(date) &&
+        description &&
+        description.length <= 255 &&
+        Number.isFinite(amount) &&
+        amount > 0 &&
+        amount < 10000000000 &&
+        ["income", "expense"].includes(type)
+      ) {
+        preparedRows.push({
+          date,
+          description,
+          amount,
+          type,
+        });
+      }
     });
 
     if (errors.length) {
@@ -145,17 +141,14 @@ const uploadBankStatement = async (req, res) => {
       });
     }
 
-    // Calculate statement date range.
     const dates = preparedRows.map((row) => row.date).sort();
 
-    // Start database transaction.
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
     // Create import history.
     const [importResult] = await connection.execute(
-      `INSERT INTO bank_statement_imports
-      (
+      `INSERT INTO bank_statement_imports (
         user_id,
         account_id,
         file_name,
@@ -176,8 +169,6 @@ const uploadBankStatement = async (req, res) => {
     );
 
     const importId = importResult.insertId;
-
-    // Detect duplicates.
     const seenRows = new Set();
 
     let duplicateCount = 0;
@@ -194,14 +185,14 @@ const uploadBankStatement = async (req, res) => {
       let matchStatus = "pending";
       let matchedTransactionId = null;
 
-      // Check duplicate inside uploaded CSV.
+      // Detect duplicates within the uploaded CSV.
       if (seenRows.has(duplicateKey)) {
         matchStatus = "duplicate";
         duplicateCount++;
       } else {
         seenRows.add(duplicateKey);
 
-        // Check existing transactions.
+        // Detect duplicates against existing transactions.
         const [existingTransactions] = await connection.execute(
           `SELECT id
            FROM transactions
@@ -222,7 +213,7 @@ const uploadBankStatement = async (req, res) => {
           ],
         );
 
-        if (existingTransactions.length) {
+        if (existingTransactions.length > 0) {
           matchStatus = "duplicate";
           matchedTransactionId = existingTransactions[0].id;
           duplicateCount++;
@@ -233,10 +224,8 @@ const uploadBankStatement = async (req, res) => {
         pendingCount++;
       }
 
-      // Save staging row for review.
       await connection.execute(
-        `INSERT INTO bank_statement_rows
-        (
+        `INSERT INTO bank_statement_rows (
           import_id,
           transaction_date,
           description,
@@ -258,7 +247,6 @@ const uploadBankStatement = async (req, res) => {
       );
     }
 
-    // Update import status.
     await connection.execute(
       `UPDATE bank_statement_imports
        SET status = 'review',
@@ -267,7 +255,6 @@ const uploadBankStatement = async (req, res) => {
       [duplicateCount, importId, userId],
     );
 
-    // Commit changes.
     await connection.commit();
 
     return res.status(201).json({
@@ -280,12 +267,11 @@ const uploadBankStatement = async (req, res) => {
       pendingRows: pendingCount,
     });
   } catch (error) {
-    // Roll back failed database transaction.
     if (connection) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("Rollback error:", rollbackError);
+        console.error("Upload rollback error:", rollbackError);
       }
     }
 
@@ -295,27 +281,18 @@ const uploadBankStatement = async (req, res) => {
       success: false,
       message: "Unable to process the bank statement.",
       error: error.message,
-      code: error.code || null,
-      sqlMessage: error.sqlMessage || null,
     });
   } finally {
-    // Release database connection.
-    if (connection) {
-      connection.release();
-    }
+    if (connection) connection.release();
   }
 };
 
-// Get uploaded bank statement rows for review.
+// Get an uploaded statement and its rows for review.
 const getBankStatementReview = async (req, res) => {
   try {
-    // Get authenticated user ID.
     const userId = Number(req.user.id);
-
-    // Get import ID from URL.
     const importId = Number(req.params.importId);
 
-    // Validate import ID.
     if (!Number.isSafeInteger(importId) || importId <= 0) {
       return res.status(400).json({
         success: false,
@@ -323,7 +300,6 @@ const getBankStatementReview = async (req, res) => {
       });
     }
 
-    // Check whether this import belongs to the logged-in user.
     const [imports] = await pool.execute(
       `SELECT
         id,
@@ -342,7 +318,6 @@ const getBankStatementReview = async (req, res) => {
       [importId, userId],
     );
 
-    // Stop if the import does not exist or belongs to another user.
     if (imports.length === 0) {
       return res.status(404).json({
         success: false,
@@ -350,7 +325,6 @@ const getBankStatementReview = async (req, res) => {
       });
     }
 
-    // Retrieve staged transactions.
     const [rows] = await pool.execute(
       `SELECT
         id,
@@ -369,14 +343,12 @@ const getBankStatementReview = async (req, res) => {
       [importId],
     );
 
-    // Retrieve categories available for income and expenses.
     const [categories] = await pool.execute(
       `SELECT id, name, type
        FROM categories
        ORDER BY type ASC, name ASC`,
     );
 
-    // Return import details, rows and categories.
     return res.status(200).json({
       success: true,
       import: imports[0],
@@ -384,10 +356,8 @@ const getBankStatementReview = async (req, res) => {
       categories,
     });
   } catch (error) {
-    // Log the actual error on the server.
     console.error("BANK STATEMENT REVIEW ERROR:", error);
 
-    // Return a safe error response.
     return res.status(500).json({
       success: false,
       message: "Unable to retrieve bank statement review.",
@@ -395,7 +365,7 @@ const getBankStatementReview = async (req, res) => {
   }
 };
 
-// Assign a category or ignore a staged bank statement row.
+// Assign a category or ignore a staged row.
 const updateBankStatementRow = async (req, res) => {
   let connection;
 
@@ -403,7 +373,6 @@ const updateBankStatementRow = async (req, res) => {
     const userId = Number(req.user.id);
     const importId = Number(req.params.importId);
     const rowId = Number(req.params.rowId);
-
     const { action, category_id } = req.body;
 
     if (
@@ -418,7 +387,6 @@ const updateBankStatementRow = async (req, res) => {
       });
     }
 
-    // Validate the requested action.
     if (!["assign_category", "ignore"].includes(action)) {
       return res.status(400).json({
         success: false,
@@ -426,7 +394,6 @@ const updateBankStatementRow = async (req, res) => {
       });
     }
 
-    // Validate the category ID before touching the database.
     let numericCategoryId = null;
 
     if (action === "assign_category") {
@@ -440,11 +407,9 @@ const updateBankStatementRow = async (req, res) => {
       }
     }
 
-    // Start a database transaction.
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    // Lock the row and confirm that it belongs to this user's import.
     const [rows] = await connection.execute(
       `SELECT
         r.id,
@@ -452,8 +417,11 @@ const updateBankStatementRow = async (req, res) => {
         r.match_status,
         i.status AS import_status
        FROM bank_statement_rows r
-       INNER JOIN bank_statement_imports i ON r.import_id = i.id
-       WHERE r.id = ? AND r.import_id = ? AND i.user_id = ?
+       INNER JOIN bank_statement_imports i
+         ON r.import_id = i.id
+       WHERE r.id = ?
+         AND r.import_id = ?
+         AND i.user_id = ?
        FOR UPDATE`,
       [rowId, importId, userId],
     );
@@ -469,7 +437,6 @@ const updateBankStatementRow = async (req, res) => {
 
     const row = rows[0];
 
-    // Only imports that are still under review can be changed.
     if (row.import_status !== "review") {
       await connection.rollback();
 
@@ -479,8 +446,16 @@ const updateBankStatementRow = async (req, res) => {
       });
     }
 
+    if (row.match_status === "imported") {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "This transaction has already been imported.",
+      });
+    }
+
     if (action === "ignore") {
-      // Mark the row as ignored and clear any selected category.
       await connection.execute(
         `UPDATE bank_statement_rows
          SET match_status = 'ignored',
@@ -489,7 +464,6 @@ const updateBankStatementRow = async (req, res) => {
         [rowId, importId],
       );
     } else {
-      // Duplicate rows should be ignored instead of categorized.
       if (row.match_status === "duplicate") {
         await connection.rollback();
 
@@ -499,9 +473,10 @@ const updateBankStatementRow = async (req, res) => {
         });
       }
 
-      // The category must exist and match the row's income/expense type.
       const [categories] = await connection.execute(
-        "SELECT id FROM categories WHERE id = ? AND type = ?",
+        `SELECT id
+         FROM categories
+         WHERE id = ? AND type = ?`,
         [numericCategoryId, row.type],
       );
 
@@ -514,7 +489,7 @@ const updateBankStatementRow = async (req, res) => {
         });
       }
 
-      // Save the category and keep the row pending until it is imported.
+      // Keep categorized rows pending until confirmation.
       await connection.execute(
         `UPDATE bank_statement_rows
          SET category_id = ?,
@@ -524,7 +499,6 @@ const updateBankStatementRow = async (req, res) => {
       );
     }
 
-    // Commit all database changes.
     await connection.commit();
 
     return res.status(200).json({
@@ -535,12 +509,11 @@ const updateBankStatementRow = async (req, res) => {
           : "Category assigned successfully.",
     });
   } catch (error) {
-    // Roll back failed database transaction.
     if (connection) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("Rollback error:", rollbackError);
+        console.error("Row update rollback error:", rollbackError);
       }
     }
 
@@ -549,16 +522,14 @@ const updateBankStatementRow = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to update the bank statement row.",
+      error: error.message,
     });
   } finally {
-    // Release the database connection.
-    if (connection) {
-      connection.release();
-    }
+    if (connection) connection.release();
   }
 };
 
-// Confirm and import reviewed bank statement transactions.
+// Confirm and import reviewed transactions.
 const confirmBankStatementImport = async (req, res) => {
   let connection;
 
@@ -567,10 +538,10 @@ const confirmBankStatementImport = async (req, res) => {
     const importId = Number(req.params.importId);
 
     if (
-      !Number.isSafeInteger(importId) ||
-      importId <= 0 ||
       !Number.isSafeInteger(userId) ||
-      userId <= 0
+      userId <= 0 ||
+      !Number.isSafeInteger(importId) ||
+      importId <= 0
     ) {
       return res.status(400).json({
         success: false,
@@ -581,7 +552,7 @@ const confirmBankStatementImport = async (req, res) => {
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    // Lock and verify the import.
+    // Lock the import to prevent simultaneous confirmations.
     const [imports] = await connection.execute(
       `SELECT id, account_id, status
        FROM bank_statement_imports
@@ -601,7 +572,6 @@ const confirmBankStatementImport = async (req, res) => {
 
     const statementImport = imports[0];
 
-    // Prevent confirming an import more than once.
     if (statementImport.status !== "review") {
       await connection.rollback();
 
@@ -611,7 +581,21 @@ const confirmBankStatementImport = async (req, res) => {
       });
     }
 
-    // Lock all pending rows for this import.
+    // Verify account ownership again before inserting transactions.
+    const [accounts] = await connection.execute(
+      `SELECT id
+       FROM accounts
+       WHERE id = ? AND user_id = ?`,
+      [statementImport.account_id, userId],
+    );
+
+    if (accounts.length === 0) {
+      throw new Error(
+        "The account associated with this import no longer exists.",
+      );
+    }
+
+    // Fetch all pending rows, including rows with assigned categories.
     const [rows] = await connection.execute(
       `SELECT
         id,
@@ -628,7 +612,15 @@ const confirmBankStatementImport = async (req, res) => {
       [importId],
     );
 
-    // Every pending row must have a category.
+    if (rows.length === 0) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "There are no pending transactions to import.",
+      });
+    }
+
     const rowsWithoutCategory = rows
       .filter((row) => !row.category_id)
       .map((row) => row.id);
@@ -648,7 +640,7 @@ const confirmBankStatementImport = async (req, res) => {
     let duplicateCount = 0;
 
     for (const row of rows) {
-      // Verify the category still exists and matches the transaction type.
+      // Verify category exists and matches income/expense type.
       const [categories] = await connection.execute(
         `SELECT id
          FROM categories
@@ -660,7 +652,7 @@ const confirmBankStatementImport = async (req, res) => {
         throw new Error(`Invalid category for statement row ${row.id}.`);
       }
 
-      // Check again for an existing matching transaction.
+      // Final duplicate check before inserting.
       const [existingTransactions] = await connection.execute(
         `SELECT id
          FROM transactions
@@ -682,7 +674,6 @@ const confirmBankStatementImport = async (req, res) => {
       );
 
       if (existingTransactions.length > 0) {
-        // Mark as duplicate instead of inserting it.
         await connection.execute(
           `UPDATE bank_statement_rows
            SET match_status = 'duplicate',
@@ -695,10 +686,10 @@ const confirmBankStatementImport = async (req, res) => {
         continue;
       }
 
-      // Insert the approved transaction.
+      // Insert transaction. Account balance is calculated dynamically
+      // from transactions and transfers by accountController.js.
       const [transactionResult] = await connection.execute(
-        `INSERT INTO transactions
-        (
+        `INSERT INTO transactions (
           user_id,
           account_id,
           category_id,
@@ -721,7 +712,7 @@ const confirmBankStatementImport = async (req, res) => {
         ],
       );
 
-      // Mark the staging row as imported.
+      // Link the staged row to the created transaction.
       await connection.execute(
         `UPDATE bank_statement_rows
          SET match_status = 'imported',
@@ -733,13 +724,13 @@ const confirmBankStatementImport = async (req, res) => {
       importedCount++;
     }
 
-    // Recalculate final import counts.
+    // Recalculate counts from the actual staged row statuses.
     const [counts] = await connection.execute(
       `SELECT
-        SUM(match_status = 'imported') AS imported_rows,
-        SUM(match_status = 'duplicate') AS duplicate_rows,
-        SUM(match_status = 'error') AS failed_rows,
-        SUM(match_status = 'ignored') AS ignored_rows
+        COALESCE(SUM(match_status = 'imported'), 0) AS imported_rows,
+        COALESCE(SUM(match_status = 'duplicate'), 0) AS duplicate_rows,
+        COALESCE(SUM(match_status = 'error'), 0) AS failed_rows,
+        COALESCE(SUM(match_status = 'ignored'), 0) AS ignored_rows
        FROM bank_statement_rows
        WHERE import_id = ?`,
       [importId],
@@ -747,7 +738,6 @@ const confirmBankStatementImport = async (req, res) => {
 
     const finalCounts = counts[0];
 
-    // Mark the import as completed.
     await connection.execute(
       `UPDATE bank_statement_imports
        SET status = 'completed',
@@ -771,8 +761,9 @@ const confirmBankStatementImport = async (req, res) => {
       message: "Bank statement imported successfully.",
       importId,
       importedRows: importedCount,
-      duplicateRows: duplicateCount,
+      duplicateRows: Number(finalCounts.duplicate_rows || 0),
       ignoredRows: Number(finalCounts.ignored_rows || 0),
+      failedRows: Number(finalCounts.failed_rows || 0),
       status: "completed",
     });
   } catch (error) {
@@ -789,35 +780,34 @@ const confirmBankStatementImport = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to confirm bank statement import.",
+      error: error.message,
     });
   } finally {
-    if (connection) {
-      connection.release();
-    }
+    if (connection) connection.release();
   }
 };
 
-// Get the logged-in user's bank statement import history.
+// Get import history for the logged-in user.
 const getBankStatementImports = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = Number(req.user.id);
 
-    const [imports] = await pool.query(
+    const [imports] = await pool.execute(
       `SELECT
-          bsi.id,
-          bsi.file_name,
-          bsi.status,
-          bsi.total_rows,
-          bsi.imported_rows,
-          bsi.duplicate_rows,
-          bsi.failed_rows,
-          bsi.statement_start_date,
-          bsi.statement_end_date,
-          bsi.created_at,
-          a.account_name
+        bsi.id,
+        bsi.file_name,
+        bsi.status,
+        bsi.total_rows,
+        bsi.imported_rows,
+        bsi.duplicate_rows,
+        bsi.failed_rows,
+        bsi.statement_start_date,
+        bsi.statement_end_date,
+        bsi.created_at,
+        a.account_name
        FROM bank_statement_imports bsi
        INNER JOIN accounts a
-          ON bsi.account_id = a.id
+         ON bsi.account_id = a.id
        WHERE bsi.user_id = ?
        ORDER BY bsi.created_at DESC`,
       [userId],
@@ -828,7 +818,7 @@ const getBankStatementImports = async (req, res) => {
       imports,
     });
   } catch (error) {
-    console.error("Get bank statement imports error:", error);
+    console.error("GET BANK STATEMENT IMPORTS ERROR:", error);
 
     return res.status(500).json({
       success: false,

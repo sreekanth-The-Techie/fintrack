@@ -24,6 +24,9 @@ function Topbar({ onMenuClick }) {
         </IconButton>
 
         <Typography className="topbar-title">Finance Overview</Typography>
+        <Typography className="topbar-title">
+          Built By - Sreekanth-The-Techie
+        </Typography>
 
         <Box className="topbar-actions">
           <Box className="search-box">

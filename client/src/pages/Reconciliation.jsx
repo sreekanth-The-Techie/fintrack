@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+
 import {
   Alert,
   Box,
@@ -29,13 +30,20 @@ import {
 } from "@mui/icons-material";
 
 import { getAccounts } from "../services/accountService";
+
 import {
   getReconciliations,
   createReconciliation,
 } from "../services/reconciliationService";
 
-const today = new Date().toISOString().slice(0, 10);
+// Get local date in YYYY-MM-DD format
+const getToday = () => {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+};
 
+// Safely extract arrays from API responses
 const getArray = (response, key) => {
   if (Array.isArray(response)) return response;
   if (Array.isArray(response?.[key])) return response[key];
@@ -43,6 +51,7 @@ const getArray = (response, key) => {
   return [];
 };
 
+// Format currency in INR
 const formatCurrency = (amount) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -56,17 +65,25 @@ const Reconciliation = () => {
 
   const [accountId, setAccountId] = useState("");
   const [statementBalance, setStatementBalance] = useState("");
-  const [statementDate, setStatementDate] = useState(today);
+  const [statementDate, setStatementDate] = useState(getToday());
   const [notes, setNotes] = useState("");
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const loadData = async () => {
+  // Load accounts and reconciliation history
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
       setError("");
 
       const [accountResponse, historyResponse] = await Promise.all([
@@ -85,12 +102,14 @@ const Reconciliation = () => {
       }
     } catch (err) {
       console.error("RECONCILIATION LOAD ERROR:", err);
+
       setError(
         err.response?.data?.message ||
           "Unable to load accounts or reconciliation history.",
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -98,14 +117,17 @@ const Reconciliation = () => {
     loadData();
   }, []);
 
+  // Selected account
   const selectedAccount = accounts.find(
     (account) => String(account.id) === String(accountId),
   );
 
+  // Current system balance
   const systemBalance = Number(
     selectedAccount?.current_balance ?? selectedAccount?.opening_balance ?? 0,
   );
 
+  // Calculate difference between statement and system balance
   const difference = useMemo(() => {
     if (statementBalance === "" || !Number.isFinite(Number(statementBalance))) {
       return null;
@@ -114,6 +136,7 @@ const Reconciliation = () => {
     return Number((Number(statementBalance) - systemBalance).toFixed(2));
   }, [statementBalance, systemBalance]);
 
+  // Submit reconciliation
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -125,7 +148,11 @@ const Reconciliation = () => {
       return;
     }
 
-    if (statementBalance === "" || !Number.isFinite(Number(statementBalance))) {
+    if (
+      statementBalance === "" ||
+      !Number.isFinite(Number(statementBalance)) ||
+      Number(statementBalance) < 0
+    ) {
       setError("Please enter a valid statement balance.");
       return;
     }
@@ -145,13 +172,13 @@ const Reconciliation = () => {
         notes: notes.trim(),
       });
 
-      setSuccess(response.message || "Reconciliation saved successfully.");
-
       setStatementBalance("");
-      setStatementDate(today);
+      setStatementDate(getToday());
       setNotes("");
 
-      await loadData();
+      await loadData(true);
+
+      setSuccess(response.message || "Reconciliation saved successfully.");
     } catch (err) {
       console.error("CREATE RECONCILIATION ERROR:", err);
 
@@ -163,6 +190,7 @@ const Reconciliation = () => {
     }
   };
 
+  // Reconciliation statistics
   const totalReconciliations = history.length;
 
   const matchedCount = history.filter(
@@ -188,12 +216,18 @@ const Reconciliation = () => {
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
+      {/* Page Header */}
       <Stack
         direction={{ xs: "column", sm: "row" }}
-        justifyContent="space-between"
-        alignItems={{ xs: "flex-start", sm: "center" }}
         spacing={2}
         mb={3}
+        sx={{
+          justifyContent: "space-between",
+          alignItems: {
+            xs: "flex-start",
+            sm: "center",
+          },
+        }}
       >
         <Box>
           <Typography variant="h4" fontWeight={700}>
@@ -205,11 +239,17 @@ const Reconciliation = () => {
           </Typography>
         </Box>
 
-        <Button variant="outlined" startIcon={<Refresh />} onClick={loadData}>
-          Refresh
+        <Button
+          variant="outlined"
+          startIcon={refreshing ? <CircularProgress size={16} /> : <Refresh />}
+          onClick={() => loadData(true)}
+          disabled={refreshing}
+        >
+          {refreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </Stack>
 
+      {/* Alerts */}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}
@@ -222,12 +262,14 @@ const Reconciliation = () => {
         </Alert>
       )}
 
+      {/* Statistics */}
       <Grid container spacing={2} mb={3}>
         <Grid size={{ xs: 12, sm: 4 }}>
           <Card>
             <CardContent>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <AccountBalanceWallet color="primary" />
+
                 <Typography color="text.secondary">
                   Total Reconciliations
                 </Typography>
@@ -265,10 +307,17 @@ const Reconciliation = () => {
         </Grid>
       </Grid>
 
+      {/* New Reconciliation Form */}
       <Card sx={{ mb: 3 }}>
         <CardContent>
-          <Stack direction="row" spacing={1} alignItems="center" mb={2}>
+          <Stack
+            direction="row"
+            spacing={1}
+            mb={2}
+            sx={{ alignItems: "center" }}
+          >
             <CompareArrows color="primary" />
+
             <Typography variant="h6" fontWeight={700}>
               New Reconciliation
             </Typography>
@@ -338,6 +387,7 @@ const Reconciliation = () => {
                     slotProps={{
                       htmlInput: {
                         step: "0.01",
+                        min: "0",
                       },
                     }}
                   />
@@ -355,6 +405,7 @@ const Reconciliation = () => {
                   />
                 </Grid>
 
+                {/* Difference Preview */}
                 {difference !== null && (
                   <Grid size={{ xs: 12 }}>
                     <Alert severity={difference === 0 ? "success" : "warning"}>
@@ -387,6 +438,7 @@ const Reconciliation = () => {
         </CardContent>
       </Card>
 
+      {/* Reconciliation History */}
       <Card>
         <CardContent>
           <Typography variant="h6" fontWeight={700} mb={2}>

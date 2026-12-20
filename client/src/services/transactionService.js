@@ -1,33 +1,25 @@
 import api from "./api";
 
-const downloadFile = (blob, fileName) => {
-  const url = window.URL.createObjectURL(blob);
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-
-  document.body.appendChild(link);
-  link.click();
-
-  link.remove();
-  window.URL.revokeObjectURL(url);
+// Get all transactions
+export const getTransactions = async () => {
+  const response = await api.get("/transactions");
+  return response.data;
 };
 
-export const exportTransactionsCSV = async (filters = {}) => {
-  const response = await api.get("/transactions/export/csv", {
-    params: filters,
-    responseType: "blob",
-  });
-
-  downloadFile(response.data, "fintrack-transactions.csv");
+// Create transaction
+export const createTransaction = async (transactionData) => {
+  const response = await api.post("/transactions", transactionData);
+  return response.data;
 };
 
-export const exportTransactionsPDF = async (filters = {}) => {
-  const response = await api.get("/transactions/export/pdf", {
-    params: filters,
-    responseType: "blob",
-  });
+// Update transaction
+export const updateTransaction = async (id, transactionData) => {
+  const response = await api.put(`/transactions/${id}`, transactionData);
+  return response.data;
+};
 
-  downloadFile(response.data, "fintrack-transactions.pdf");
+// Delete transaction
+export const deleteTransaction = async (id) => {
+  const response = await api.delete(`/transactions/${id}`);
+  return response.data;
 };

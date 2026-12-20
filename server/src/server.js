@@ -1,46 +1,36 @@
-// Load environment variables before importing other modules.
+// Load environment variables first, before any module that reads process.env.
 require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
-const cron = require("node-cron");
 
 const { testConnection } = require("./config/db");
 const { protect } = require("./middleware/authMiddleware");
 
-// Import API routes.
 const authRoutes = require("./routes/authRoutes");
 const transactionRoutes = require("./routes/transactionRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
 const budgetRoutes = require("./routes/budgetRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
-const accountRoutes = require("./routes/accountRoutes");
-const transferRoutes = require("./routes/transferRoutes");
-const recurringTransactionRoutes = require("./routes/recurringTransactionRoutes");
-
-// Import recurring transaction processor.
-const {
-  processDueRecurringTransactions,
-} = require("./services/recurringTransactionService");
 
 const app = express();
 
-// Security headers.
+// Add security-related HTTP headers.
 app.use(helmet());
 
-// Frontend CORS configuration.
+// Allow requests from the React frontend.
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",
   }),
 );
 
-// JSON request body parsing.
+// Limit incoming JSON payload size.
 app.use(express.json({ limit: "1mb" }));
 
-// Authentication rate limiter.
+// Limit repeated login and registration attempts.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -52,7 +42,7 @@ const authLimiter = rateLimit({
   },
 });
 
-// Health check.
+// Check backend health.
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
@@ -60,7 +50,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Protected user profile endpoint.
+// Example protected endpoint (defined before the auth router, so it is not rate limited).
 app.get("/api/auth/profile", protect, (req, res) => {
   res.status(200).json({
     success: true,
@@ -75,11 +65,8 @@ app.use("/api/transactions", transactionRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/budgets", budgetRoutes);
 app.use("/api/analytics", analyticsRoutes);
-app.use("/api/accounts", accountRoutes);
-app.use("/api/transfers", transferRoutes);
-app.use("/api/recurring-transactions", recurringTransactionRoutes);
 
-// Handle unknown routes.
+// Handle unknown API routes.
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -87,7 +74,7 @@ app.use((req, res) => {
   });
 });
 
-// Start the application after checking the database.
+// Start the server after checking MySQL.
 const startServer = async () => {
   try {
     await testConnection();
@@ -97,23 +84,6 @@ const startServer = async () => {
     app.listen(PORT, () => {
       console.log(`FinTrack server running on port ${PORT}`);
     });
-
-    // Process overdue recurring transactions at startup.
-    processDueRecurringTransactions();
-
-    // Run the recurring transaction processor daily at 00:05 UTC.
-    // The service currently calculates today's date using UTC.
-    cron.schedule(
-      "5 0 * * *",
-      async () => {
-        await processDueRecurringTransactions();
-      },
-      {
-        timezone: "UTC",
-      },
-    );
-
-    console.log("Recurring transaction scheduler initialized.");
   } catch (error) {
     console.error("Failed to start server:", error.message);
     process.exit(1);

@@ -15,10 +15,12 @@ import {
   DashboardRounded,
   ReceiptLongRounded,
   AccountBalanceWalletRounded,
+  WalletRounded,
   AnalyticsRounded,
   CategoryRounded,
   SettingsRounded,
   LogoutRounded,
+  SwapHorizRounded,
 } from "@mui/icons-material";
 
 import { logout } from "../../features/auth/authSlice";
@@ -34,9 +36,19 @@ const menuItems = [
     icon: <ReceiptLongRounded />,
   },
   {
+    label: "Accounts & Wallets",
+    path: "/accounts",
+    icon: <WalletRounded />,
+  },
+  {
     label: "Budgets",
     path: "/budgets",
     icon: <AccountBalanceWalletRounded />,
+  },
+  {
+    label: "Transfers",
+    path: "/transfers",
+    icon: <SwapHorizRounded />,
   },
   { label: "Analytics", path: "/analytics", icon: <AnalyticsRounded /> },
   { label: "Categories", path: "/categories", icon: <CategoryRounded /> },
@@ -57,7 +69,7 @@ function Sidebar({ mobileOpen, onClose }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  // Clear the session, close the mobile drawer and go to the login page.
+  // Clear the session, close the mobile drawer and go to login.
   const handleLogout = () => {
     dispatch(logout());
     onClose?.();

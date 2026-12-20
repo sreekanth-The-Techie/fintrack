@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+
 import {
   Alert,
   Box,
@@ -25,6 +26,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+
 import {
   AddRounded,
   DeleteOutlineRounded,
@@ -40,60 +42,65 @@ import {
 } from "../services/transactionService";
 
 import { getCategories } from "../services/categoryService";
+import { getAccounts } from "../services/accountService";
 
+// Initial transaction form values.
 const initialForm = {
   title: "",
   amount: "",
   type: "expense",
   category_id: "",
+  account_id: "",
   transaction_date: new Date().toISOString().slice(0, 10),
   description: "",
 };
 
 function Transactions() {
-  // Store the transactions returned by the backend.
+  // Store transactions returned by the backend.
   const [transactions, setTransactions] = useState([]);
 
-  // Store the available categories returned by the backend.
+  // Store available categories.
   const [categories, setCategories] = useState([]);
 
-  // Track whether the page is loading.
+  // Store available accounts.
+  const [accounts, setAccounts] = useState([]);
+
+  // Track loading state.
   const [loading, setLoading] = useState(true);
 
-  // Store any error message.
+  // Store error messages.
   const [error, setError] = useState("");
 
-  // Store the search text.
+  // Store search text.
   const [search, setSearch] = useState("");
 
-  // Store the selected transaction type filter.
+  // Store selected transaction type filter.
   const [filterType, setFilterType] = useState("all");
 
-  // Control whether the add/edit dialog is open.
+  // Control add/edit dialog.
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  // Store the transaction currently being edited.
+  // Store transaction being edited.
   const [editingId, setEditingId] = useState(null);
 
-  // Store the form values.
+  // Store transaction form values.
   const [form, setForm] = useState(initialForm);
 
   // Track form submission.
   const [saving, setSaving] = useState(false);
 
-  // Load transactions and categories when the page opens.
+  // Load transactions, categories and accounts.
   const loadPageData = async () => {
     try {
       setLoading(true);
       setError("");
 
-      const [transactionResult, categoryResult] = await Promise.all([
-        getTransactions(),
-        getCategories(),
-      ]);
+      const [transactionResult, categoryResult, accountResult] =
+        await Promise.all([getTransactions(), getCategories(), getAccounts()]);
 
       setTransactions(transactionResult.transactions || []);
       setCategories(categoryResult.categories || []);
+      setAccounts(accountResult.accounts || []);
     } catch (err) {
       setError(
         err.response?.data?.message || "Unable to load transaction data.",
@@ -103,22 +110,25 @@ function Transactions() {
     }
   };
 
-  // Run the initial data-loading function.
+  // Load initial page data.
   useEffect(() => {
     loadPageData();
   }, []);
 
-  // Filter categories based on the selected transaction type.
+  // Filter categories based on transaction type.
   const filteredCategories = useMemo(() => {
     return categories.filter((category) => category.type === form.type);
   }, [categories, form.type]);
 
-  // Filter transactions using the search text and selected type.
+  // Filter transactions by search and transaction type.
   const filteredTransactions = useMemo(() => {
     return transactions.filter((transaction) => {
+      const searchValue = search.toLowerCase();
+
       const matchesSearch =
-        transaction.title?.toLowerCase().includes(search.toLowerCase()) ||
-        transaction.category_name?.toLowerCase().includes(search.toLowerCase());
+        transaction.title?.toLowerCase().includes(searchValue) ||
+        transaction.category_name?.toLowerCase().includes(searchValue) ||
+        transaction.account_name?.toLowerCase().includes(searchValue);
 
       const matchesType =
         filterType === "all" || transaction.type === filterType;
@@ -127,7 +137,7 @@ function Transactions() {
     });
   }, [transactions, search, filterType]);
 
-  // Update a form field when the user types or selects a value.
+  // Update form values.
   const handleFormChange = (event) => {
     const { name, value } = event.target;
 
@@ -138,22 +148,28 @@ function Transactions() {
     }));
   };
 
-  // Open the dialog for creating a new transaction.
+  // Open dialog for creating a transaction.
   const handleAdd = () => {
     setEditingId(null);
-    setForm(initialForm);
+
+    setForm({
+      ...initialForm,
+      account_id: accounts.length ? String(accounts[0].id) : "",
+    });
+
     setDialogOpen(true);
   };
 
-  // Open the dialog and load an existing transaction into the form.
+  // Open dialog for editing an existing transaction.
   const handleEdit = (transaction) => {
     setEditingId(transaction.id);
 
     setForm({
       title: transaction.title || "",
-      amount: transaction.amount || "",
+      amount: String(transaction.amount || ""),
       type: transaction.type,
-      category_id: transaction.category_id || "",
+      category_id: String(transaction.category_id || ""),
+      account_id: String(transaction.account_id || ""),
       transaction_date: String(transaction.transaction_date).slice(0, 10),
       description: transaction.description || "",
     });
@@ -165,6 +181,26 @@ function Transactions() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
+    if (!accounts.length) {
+      setError("Please create an account before adding transactions.");
+      return;
+    }
+
+    if (!form.account_id) {
+      setError("Please select an account.");
+      return;
+    }
+
+    if (!form.category_id) {
+      setError("Please select a category.");
+      return;
+    }
+
+    if (!form.amount || Number(form.amount) <= 0) {
+      setError("Please enter a valid transaction amount.");
+      return;
+    }
+
     try {
       setSaving(true);
       setError("");
@@ -174,6 +210,7 @@ function Transactions() {
         amount: Number(form.amount),
         type: form.type,
         category_id: Number(form.category_id),
+        account_id: Number(form.account_id),
         transaction_date: form.transaction_date,
         description: form.description.trim(),
       };
@@ -198,7 +235,7 @@ function Transactions() {
     }
   };
 
-  // Delete a transaction after asking for confirmation.
+  // Delete a transaction after confirmation.
   const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this transaction?",
@@ -208,7 +245,9 @@ function Transactions() {
 
     try {
       setError("");
+
       await deleteTransaction(id);
+
       await loadPageData();
     } catch (err) {
       setError(
@@ -217,16 +256,16 @@ function Transactions() {
     }
   };
 
-  // Format transaction amounts as Indian Rupees.
+  // Format amounts as Indian Rupees.
   const formatAmount = (amount) => {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: "INR",
       maximumFractionDigits: 2,
-    }).format(Number(amount));
+    }).format(Number(amount || 0));
   };
 
-  // Display dates in a readable Indian date format.
+  // Format transaction dates.
   const formatDate = (date) => {
     if (!date) return "-";
 
@@ -238,7 +277,7 @@ function Transactions() {
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
-      {/* Page heading and add button. */}
+      {/* Page heading and add transaction button. */}
       <Box
         sx={{
           display: "flex",
@@ -270,17 +309,17 @@ function Transactions() {
 
       {/* Display backend errors. */}
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>
           {error}
         </Alert>
       )}
 
-      {/* Search field and transaction type filter. */}
+      {/* Search and transaction type filter. */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, md: 8 }}>
           <TextField
             fullWidth
-            placeholder="Search by transaction or category..."
+            placeholder="Search by transaction, category or account..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             slotProps={{
@@ -296,6 +335,7 @@ function Transactions() {
         <Grid size={{ xs: 12, md: 4 }}>
           <FormControl fullWidth>
             <InputLabel>Transaction Type</InputLabel>
+
             <Select
               value={filterType}
               label="Transaction Type"
@@ -309,9 +349,15 @@ function Transactions() {
         </Grid>
       </Grid>
 
-      {/* Show a loading indicator while data is loading. */}
+      {/* Transaction table. */}
       {loading ? (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "center",
+            py: 8,
+          }}
+        >
           <CircularProgress />
         </Box>
       ) : (
@@ -322,18 +368,27 @@ function Transactions() {
                 <TableCell>
                   <strong>Title</strong>
                 </TableCell>
+
                 <TableCell>
                   <strong>Category</strong>
                 </TableCell>
+
+                <TableCell>
+                  <strong>Account</strong>
+                </TableCell>
+
                 <TableCell>
                   <strong>Date</strong>
                 </TableCell>
+
                 <TableCell>
                   <strong>Type</strong>
                 </TableCell>
+
                 <TableCell align="right">
                   <strong>Amount</strong>
                 </TableCell>
+
                 <TableCell align="center">
                   <strong>Actions</strong>
                 </TableCell>
@@ -343,7 +398,7 @@ function Transactions() {
             <TableBody>
               {filteredTransactions.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
+                  <TableCell colSpan={7} align="center" sx={{ py: 5 }}>
                     <Typography color="text.secondary">
                       No transactions found.
                     </Typography>
@@ -365,6 +420,8 @@ function Transactions() {
                     </TableCell>
 
                     <TableCell>{transaction.category_name || "-"}</TableCell>
+
+                    <TableCell>{transaction.account_name || "-"}</TableCell>
 
                     <TableCell>
                       {formatDate(transaction.transaction_date)}
@@ -432,6 +489,7 @@ function Transactions() {
           </DialogTitle>
 
           <DialogContent>
+            {/* Transaction title. */}
             <TextField
               fullWidth
               required
@@ -442,6 +500,7 @@ function Transactions() {
               onChange={handleFormChange}
             />
 
+            {/* Transaction amount. */}
             <TextField
               fullWidth
               required
@@ -452,12 +511,17 @@ function Transactions() {
               value={form.amount}
               onChange={handleFormChange}
               slotProps={{
-                htmlInput: { min: 0.01, step: 0.01 },
+                htmlInput: {
+                  min: 0.01,
+                  step: 0.01,
+                },
               }}
             />
 
+            {/* Transaction type. */}
             <FormControl fullWidth margin="normal" required>
               <InputLabel>Type</InputLabel>
+
               <Select
                 name="type"
                 value={form.type}
@@ -469,8 +533,10 @@ function Transactions() {
               </Select>
             </FormControl>
 
+            {/* Transaction category. */}
             <FormControl fullWidth margin="normal" required>
               <InputLabel>Category</InputLabel>
+
               <Select
                 name="category_id"
                 value={form.category_id}
@@ -485,6 +551,25 @@ function Transactions() {
               </Select>
             </FormControl>
 
+            {/* Account selection. */}
+            <FormControl fullWidth margin="normal" required>
+              <InputLabel>Account</InputLabel>
+
+              <Select
+                name="account_id"
+                value={form.account_id}
+                label="Account"
+                onChange={handleFormChange}
+              >
+                {accounts.map((account) => (
+                  <MenuItem key={account.id} value={String(account.id)}>
+                    {account.account_name} ({formatAmount(account.balance)})
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            {/* Transaction date. */}
             <TextField
               fullWidth
               required
@@ -495,10 +580,13 @@ function Transactions() {
               value={form.transaction_date}
               onChange={handleFormChange}
               slotProps={{
-                inputLabel: { shrink: true },
+                inputLabel: {
+                  shrink: true,
+                },
               }}
             />
 
+            {/* Transaction description. */}
             <TextField
               fullWidth
               margin="normal"
@@ -509,6 +597,14 @@ function Transactions() {
               value={form.description}
               onChange={handleFormChange}
             />
+
+            {/* Inform user when no accounts exist. */}
+            {accounts.length === 0 && (
+              <Alert severity="warning" sx={{ mt: 2 }}>
+                No accounts found. Please create an account before adding a
+                transaction.
+              </Alert>
+            )}
           </DialogContent>
 
           <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -516,7 +612,11 @@ function Transactions() {
               Cancel
             </Button>
 
-            <Button type="submit" variant="contained" disabled={saving}>
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={saving || accounts.length === 0}
+            >
               {saving
                 ? "Saving..."
                 : editingId

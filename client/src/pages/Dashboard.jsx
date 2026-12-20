@@ -41,6 +41,8 @@ import {
 
 import { getAnalytics } from "../services/analyticsService";
 import { getTransactions } from "../services/transactionService";
+import { getAccounts } from "../services/accountService";
+import { getTransfers } from "../services/transferService";
 
 // Get the current month in YYYY-MM format.
 const getCurrentMonth = () => {
@@ -140,6 +142,8 @@ function Dashboard() {
 
   const [analytics, setAnalytics] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [transfers, setTransfers] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -152,14 +156,22 @@ function Dashboard() {
       setLoading(true);
       setError("");
 
-      const [analyticsResult, transactionResult] = await Promise.all([
+      const [
+        analyticsResult,
+        transactionResult,
+        accountResult,
+        transferResult,
+      ] = await Promise.all([
         getAnalytics(currentMonth, 6),
         getTransactions(),
+        getAccounts(),
+        getTransfers(),
       ]);
 
       setAnalytics(analyticsResult);
-
       setTransactions(transactionResult.transactions || []);
+      setAccounts(accountResult.accounts || []);
+      setTransfers(transferResult.transfers || []);
     } catch (err) {
       setError(
         err.response?.data?.message || "Unable to load dashboard information.",
@@ -195,6 +207,19 @@ function Dashboard() {
     )
     .slice(0, 5);
 
+  // Calculate the combined balance across all accounts.
+  const totalAccountBalance = accounts.reduce(
+    (total, account) => total + (Number(account.current_balance) || 0),
+    0,
+  );
+
+  // Sort transfers by date and show the five latest.
+  const recentTransfers = [...transfers]
+    .sort((a, b) =>
+      String(b.transfer_date).localeCompare(String(a.transfer_date)),
+    )
+    .slice(0, 5);
+
   // Chart colors.
   const chartColors = [
     theme.palette.primary.main,
@@ -227,13 +252,29 @@ function Dashboard() {
           </Typography>
         </Box>
 
-        <Button
-          variant="contained"
-          startIcon={<AddRounded />}
-          onClick={() => navigate("/transactions")}
-        >
-          Add Transaction
-        </Button>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+          <Button
+            variant="outlined"
+            startIcon={<AccountBalanceWalletRounded />}
+            onClick={() => navigate("/accounts")}
+          >
+            Accounts
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<TrendingUpRounded />}
+            onClick={() => navigate("/transfers")}
+          >
+            Transfer Money
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddRounded />}
+            onClick={() => navigate("/transactions")}
+          >
+            Add Transaction
+          </Button>
+        </Stack>
       </Stack>
 
       {/* Error message. */}
@@ -259,6 +300,15 @@ function Dashboard() {
         <>
           {/* Financial summary cards. */}
           <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }}>
+              <SummaryCard
+                title="Total Account Balance"
+                amount={formatCurrency(totalAccountBalance)}
+                icon={<AccountBalanceWalletRounded />}
+                color={theme.palette.primary.main}
+                description="Current balance across all accounts"
+              />
+            </Grid>
             <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
               <SummaryCard
                 title="Total Income"
@@ -384,6 +434,151 @@ function Dashboard() {
                     </BarChart>
                   </ResponsiveContainer>
                 </Box>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Accounts overview. */}
+          <Card sx={{ borderRadius: 3, mb: 3 }}>
+            <CardContent>
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="center"
+                sx={{ mb: 2 }}
+              >
+                <Box>
+                  <Typography variant="h6" fontWeight={700}>
+                    Accounts & Wallets
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Current balances across your accounts.
+                  </Typography>
+                </Box>
+                <Button size="small" onClick={() => navigate("/accounts")}>
+                  Manage Accounts
+                </Button>
+              </Stack>
+
+              {accounts.length === 0 ? (
+                <Box sx={{ py: 3, textAlign: "center" }}>
+                  <Typography color="text.secondary">
+                    No accounts available. Create an account to get started.
+                  </Typography>
+                  <Button sx={{ mt: 1 }} onClick={() => navigate("/accounts")}>
+                    Add Account
+                  </Button>
+                </Box>
+              ) : (
+                <Grid container spacing={2}>
+                  {accounts.slice(0, 4).map((account) => (
+                    <Grid key={account.id} size={{ xs: 12, sm: 6, md: 3 }}>
+                      <Card
+                        variant="outlined"
+                        sx={{ height: "100%", borderRadius: 2 }}
+                      >
+                        <CardContent>
+                          <Stack
+                            direction="row"
+                            justifyContent="space-between"
+                            alignItems="center"
+                          >
+                            <Typography fontWeight={600} noWrap>
+                              {account.account_name}
+                            </Typography>
+                            <AccountBalanceWalletRounded color="action" />
+                          </Stack>
+                          <Typography
+                            variant="h6"
+                            fontWeight={700}
+                            sx={{ mt: 1.5 }}
+                          >
+                            {formatCurrency(account.current_balance)}
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={String(
+                              account.account_type || "account",
+                            ).replace(/_/g, " ")}
+                            sx={{ mt: 1, textTransform: "capitalize" }}
+                          />
+                        </CardContent>
+                      </Card>
+                    </Grid>
+                  ))}
+                </Grid>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Recent account transfers. */}
+          <Card sx={{ borderRadius: 3, mb: 3 }}>
+            <CardContent>
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="center"
+                sx={{ mb: 2 }}
+              >
+                <Box>
+                  <Typography variant="h6" fontWeight={700}>
+                    Recent Transfers
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Money moved between your accounts.
+                  </Typography>
+                </Box>
+                <Button size="small" onClick={() => navigate("/transfers")}>
+                  View All
+                </Button>
+              </Stack>
+
+              {recentTransfers.length === 0 ? (
+                <Box sx={{ py: 3, textAlign: "center" }}>
+                  <Typography color="text.secondary">
+                    No account transfers yet.
+                  </Typography>
+                  <Button sx={{ mt: 1 }} onClick={() => navigate("/transfers")}>
+                    Transfer Money
+                  </Button>
+                </Box>
+              ) : (
+                <Stack spacing={0}>
+                  {recentTransfers.map((transfer) => (
+                    <Stack
+                      key={transfer.id}
+                      direction={{ xs: "column", sm: "row" }}
+                      alignItems={{ xs: "stretch", sm: "center" }}
+                      justifyContent="space-between"
+                      spacing={1}
+                      sx={{
+                        py: 1.5,
+                        borderBottom: "1px solid",
+                        borderColor: "divider",
+                      }}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography fontWeight={600} variant="body2">
+                          {transfer.from_account_name || "Source account"}
+                          {"  →  "}
+                          {transfer.to_account_name || "Destination account"}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {formatDate(transfer.transfer_date)}
+                          {transfer.description
+                            ? ` • ${transfer.description}`
+                            : ""}
+                        </Typography>
+                      </Box>
+                      <Typography
+                        fontWeight={700}
+                        sx={{ whiteSpace: "nowrap" }}
+                      >
+                        {formatCurrency(transfer.amount)}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
               )}
             </CardContent>
           </Card>

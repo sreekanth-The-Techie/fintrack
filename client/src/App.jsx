@@ -16,7 +16,9 @@ import { checkBackendHealth } from "./services/healthService";
 import Transactions from "./pages/Transactions";
 import Budgets from "./pages/Budgets";
 
+import Accounts from "./pages/Accounts";
 import Settings from "./pages/Settings";
+import Transfers from "./pages/Transfers";
 // Temporary placeholder pages.
 function PlaceholderPage({ title }) {
   return (
@@ -41,7 +43,10 @@ function ProtectedLayout() {
     <AppLayout>
       <Routes>
         <Route path="/" element={<Dashboard />} />
+        <Route path="/accounts" element={<Accounts />} />
+        <Route path="/transfers" element={<Transfers />} />
         <Route path="/transactions" element={<Transactions />} />
+
         <Route path="/budgets" element={<Budgets />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/categories" element={<Categories />} />

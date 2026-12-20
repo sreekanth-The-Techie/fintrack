@@ -28,7 +28,9 @@ const analyticsRoutes = require("./routes/analyticsRoutes");
 const accountRoutes = require("./routes/accountRoutes");
 const transferRoutes = require("./routes/transferRoutes");
 const recurringTransactionRoutes = require("./routes/recurringTransactionRoutes");
-
+const reconciliationRoutes = require("./routes/reconciliationRoutes");
+const bankStatementRoutes = require("./routes/bankStatementRoutes");
+const transactionExportRoutes = require("./routes/transactionExportRoutes");
 // Import the recurring transaction scheduler.
 const cron = require("node-cron");
 
@@ -39,6 +41,8 @@ const {
 
 // Create the Express application.
 const app = express();
+
+app.use(express.json());
 
 // Add security headers to HTTP responses.
 app.use(helmet());
@@ -102,9 +106,15 @@ app.use("/api/accounts", accountRoutes);
 
 // Register account transfer routes.
 app.use("/api/transfers", transferRoutes);
+// Register Bank Statement  routes.
+
+app.use("/api/bank-statements", bankStatementRoutes);
 
 // Register recurring transaction routes.
 app.use("/api/recurring-transactions", recurringTransactionRoutes);
+app.use("/api/reconciliations", reconciliationRoutes);
+
+app.use("/api/transactions/export", transactionExportRoutes);
 
 // Handle requests to unknown API endpoints.
 app.use((req, res) => {

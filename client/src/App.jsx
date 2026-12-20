@@ -19,6 +19,7 @@ import Budgets from "./pages/Budgets";
 import Accounts from "./pages/Accounts";
 import Settings from "./pages/Settings";
 import Transfers from "./pages/Transfers";
+import RecurringTransactions from "./pages/RecurringTransactions";
 // Temporary placeholder pages.
 function PlaceholderPage({ title }) {
   return (
@@ -46,6 +47,10 @@ function ProtectedLayout() {
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/transfers" element={<Transfers />} />
         <Route path="/transactions" element={<Transactions />} />
+        <Route
+          path="/recurring-transactions"
+          element={<RecurringTransactions />}
+        />
 
         <Route path="/budgets" element={<Budgets />} />
         <Route path="/analytics" element={<Analytics />} />

@@ -255,6 +255,14 @@ function Accounts() {
     }
   };
 
+  // Close the notification.
+  const handleCloseNotification = () => {
+    setNotification((previous) => ({
+      ...previous,
+      open: false,
+    }));
+  };
+
   // Calculate the total current balance across all accounts.
   const totalBalance = accounts.reduce(
     (total, account) => total + Number(account.current_balance || 0),
@@ -271,17 +279,19 @@ function Accounts() {
       {/* Page heading and action buttons. */}
       <Stack
         direction={{ xs: "column", sm: "row" }}
-        justifyContent="space-between"
-        alignItems={{ xs: "stretch", sm: "center" }}
         spacing={2}
-        sx={{ mb: 3 }}
+        sx={{
+          mb: 3,
+          justifyContent: "space-between",
+          alignItems: { xs: "stretch", sm: "center" },
+        }}
       >
         <Box>
-          <Typography variant="h4" fontWeight={700}>
+          <Typography variant="h4" sx={{ fontWeight: 700 }}>
             Accounts & Wallets
           </Typography>
 
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" sx={{ mt: 0.5, color: "text.secondary" }}>
             Manage your cash, bank accounts and digital wallets.
           </Typography>
         </Box>
@@ -316,7 +326,7 @@ function Accounts() {
         }}
       >
         <CardContent sx={{ p: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
             <AccountBalanceWalletRounded sx={{ fontSize: 42 }} />
 
             <Box>
@@ -324,7 +334,7 @@ function Accounts() {
                 Total Balance Across Accounts
               </Typography>
 
-              <Typography variant="h4" fontWeight={700}>
+              <Typography variant="h4" sx={{ fontWeight: 700 }}>
                 {formatCurrency(totalBalance)}
               </Typography>
 
@@ -337,7 +347,7 @@ function Accounts() {
       </Card>
 
       {/* Account list heading. */}
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>
+      <Typography variant="h6" sx={{ mb: 2, fontWeight: 700 }}>
         Your Accounts
       </Typography>
 
@@ -360,11 +370,11 @@ function Accounts() {
               sx={{ fontSize: 55, color: "text.secondary", mb: 1 }}
             />
 
-            <Typography variant="h6" fontWeight={600}>
+            <Typography variant="h6" sx={{ fontWeight: 600 }}>
               No accounts found
             </Typography>
 
-            <Typography color="text.secondary" sx={{ mb: 2 }}>
+            <Typography sx={{ mb: 2, color: "text.secondary" }}>
               Add your first account to start tracking your money.
             </Typography>
 
@@ -393,8 +403,10 @@ function Accounts() {
                 <CardContent>
                   <Stack
                     direction="row"
-                    justifyContent="space-between"
-                    alignItems="flex-start"
+                    sx={{
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                    }}
                   >
                     <Stack direction="row" spacing={1.5}>
                       <AccountBalanceWalletRounded
@@ -403,7 +415,7 @@ function Accounts() {
                       />
 
                       <Box>
-                        <Typography variant="h6" fontWeight={700}>
+                        <Typography variant="h6" sx={{ fontWeight: 700 }}>
                           {account.account_name}
                         </Typography>
 
@@ -438,39 +450,46 @@ function Accounts() {
 
                   <Divider sx={{ my: 2 }} />
 
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{ color: "text.secondary" }}>
                     Current Balance
                   </Typography>
 
                   {/* IMPORTANT: Backend returns current_balance. */}
                   <Typography
                     variant="h5"
-                    fontWeight={700}
-                    sx={{ mt: 0.5, mb: 2 }}
+                    sx={{ mt: 0.5, mb: 2, fontWeight: 700 }}
                   >
                     {formatCurrency(account.current_balance)}
                   </Typography>
 
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="body2" color="text.secondary">
+                  <Stack
+                    direction="row"
+                    sx={{ justifyContent: "space-between" }}
+                  >
+                    <Typography
+                      variant="body2"
+                      sx={{ color: "text.secondary" }}
+                    >
                       Opening Balance
                     </Typography>
 
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {formatCurrency(account.opening_balance)}
                     </Typography>
                   </Stack>
 
                   <Stack
                     direction="row"
-                    justifyContent="space-between"
-                    sx={{ mt: 1 }}
+                    sx={{ mt: 1, justifyContent: "space-between" }}
                   >
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography
+                      variant="body2"
+                      sx={{ color: "text.secondary" }}
+                    >
                       Transaction Balance
                     </Typography>
 
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {formatCurrency(account.transaction_balance)}
                     </Typography>
                   </Stack>
@@ -489,7 +508,7 @@ function Accounts() {
         maxWidth="sm"
       >
         <Box component="form" onSubmit={handleSubmit}>
-          <DialogTitle fontWeight={700}>
+          <DialogTitle sx={{ fontWeight: 700 }}>
             {editingAccount ? "Edit Account" : "Add New Account"}
           </DialogTitle>
 
@@ -531,8 +550,10 @@ function Accounts() {
                 name="opening_balance"
                 value={form.opening_balance}
                 onChange={handleChange}
-                inputProps={{
-                  step: "0.01",
+                slotProps={{
+                  htmlInput: {
+                    step: "0.01",
+                  },
                 }}
                 helperText="Enter the initial amount available in this account."
               />
@@ -565,12 +586,7 @@ function Accounts() {
       <Snackbar
         open={notification.open}
         autoHideDuration={4000}
-        onClose={() =>
-          setNotification((previous) => ({
-            ...previous,
-            open: false,
-          }))
-        }
+        onClose={handleCloseNotification}
         anchorOrigin={{
           vertical: "bottom",
           horizontal: "right",
@@ -579,12 +595,7 @@ function Accounts() {
         <Alert
           severity={notification.severity}
           variant="filled"
-          onClose={() =>
-            setNotification((previous) => ({
-              ...previous,
-              open: false,
-            }))
-          }
+          onClose={handleCloseNotification}
         >
           {notification.message}
         </Alert>

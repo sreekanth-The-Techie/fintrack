@@ -21,6 +21,7 @@ import {
   SettingsRounded,
   LogoutRounded,
   SwapHorizRounded,
+  AutorenewRounded,
 } from "@mui/icons-material";
 
 import { logout } from "../../features/auth/authSlice";
@@ -39,6 +40,11 @@ const menuItems = [
     label: "Accounts & Wallets",
     path: "/accounts",
     icon: <WalletRounded />,
+  },
+  {
+    label: "Recurring Transactions",
+    path: "/recurring-transactions",
+    icon: <AutorenewRounded />,
   },
   {
     label: "Budgets",

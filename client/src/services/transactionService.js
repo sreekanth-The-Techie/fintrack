@@ -1,12 +1,12 @@
 import api from "./api";
 
-// Fetch all transactions for the logged-in user.
+// Get all transactions.
 export const getTransactions = async () => {
   const response = await api.get("/transactions");
   return response.data;
 };
 
-// Create a new transaction.
+// Create a transaction.
 export const createTransaction = async (transactionData) => {
   const response = await api.post("/transactions", transactionData);
   return response.data;

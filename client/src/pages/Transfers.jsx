@@ -6,13 +6,10 @@ import {
   Button,
   Card,
   CardContent,
-  Chip,
   CircularProgress,
   Divider,
   Grid,
   MenuItem,
-  Paper,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -24,122 +21,88 @@ import {
   Typography,
 } from "@mui/material";
 
-import {
-  SwapHorizRounded,
-  AccountBalanceWalletRounded,
-  ArrowDownwardRounded,
-  ArrowUpwardRounded,
-  RefreshRounded,
-} from "@mui/icons-material";
+import SwapHorizRoundedIcon from "@mui/icons-material/SwapHorizRounded";
+import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
+import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
+import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 
 import { getAccounts } from "../services/accountService";
 
 import { getTransfers, createTransfer } from "../services/transferService";
 
-// Get today's date in local time.
-const getToday = () => {
-  const today = new Date();
-
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+// Extract arrays from different possible API response formats.
+const getArray = (response, key) => {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.[key])) return response[key];
+  if (Array.isArray(response?.data)) return response.data;
+  return [];
 };
 
-// Initial transfer form.
-const initialForm = {
-  from_account_id: "",
-  to_account_id: "",
-  amount: "",
-  transfer_date: getToday(),
-  description: "",
-};
-
-// Format currency in Indian Rupees.
+// Format currency using Indian Rupees.
 const formatCurrency = (amount) => {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(Number(amount || 0));
+  }).format(Number(amount) || 0);
 };
 
-// Format transfer dates.
-const formatDate = (dateValue) => {
-  if (!dateValue) return "-";
+// Format dates for display.
+const formatDate = (date) => {
+  if (!date) return "-";
 
-  const date = new Date(dateValue);
+  const parsedDate = new Date(date);
 
-  if (Number.isNaN(date.getTime())) return "-";
+  if (Number.isNaN(parsedDate.getTime())) return "-";
 
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return parsedDate.toLocaleDateString("en-IN");
 };
 
-function Transfers() {
-  // Store account information.
+const getErrorMessage = (error) => {
+  return (
+    error?.response?.data?.message ||
+    error?.message ||
+    "Something went wrong. Please try again."
+  );
+};
+
+export default function Transfers() {
+  // Store account and transfer data.
   const [accounts, setAccounts] = useState([]);
-
-  // Store transfer history.
   const [transfers, setTransfers] = useState([]);
 
-  // Store form values.
-  const [form, setForm] = useState(initialForm);
-
-  // Track loading and submission.
+  // Store loading and submission states.
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Store notification information.
-  const [notification, setNotification] = useState({
-    open: false,
-    message: "",
-    severity: "success",
+  // Store success and error messages.
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Store transfer form values.
+  const [form, setForm] = useState({
+    from_account_id: "",
+    to_account_id: "",
+    amount: "",
+    transfer_date: new Date().toISOString().slice(0, 10),
+    description: "",
   });
 
-  // Show success or error messages.
-  const showNotification = (message, severity = "success") => {
-    setNotification({
-      open: true,
-      message,
-      severity,
-    });
-  };
-
   // Load accounts and transfer history.
-  const loadPageData = async () => {
+  const loadData = async () => {
     try {
       setLoading(true);
+      setError("");
 
-      const [accountResult, transferResult] = await Promise.all([
+      const [accountsResponse, transfersResponse] = await Promise.all([
         getAccounts(),
         getTransfers(),
       ]);
 
-      if (accountResult.success) {
-        setAccounts(accountResult.accounts || []);
-      } else {
-        setAccounts([]);
-      }
-
-      if (transferResult.success) {
-        setTransfers(transferResult.transfers || []);
-      } else {
-        setTransfers([]);
-      }
-    } catch (error) {
-      console.error("Load transfers page error:", error);
-
-      showNotification(
-        error.response?.data?.message ||
-          "Unable to load accounts and transfer history.",
-        "error",
-      );
+      setAccounts(getArray(accountsResponse, "accounts"));
+      setTransfers(getArray(transfersResponse, "transfers"));
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -147,171 +110,178 @@ function Transfers() {
 
   // Load data when the page opens.
   useEffect(() => {
-    loadPageData();
+    loadData();
   }, []);
-
-  // Find the selected source account.
-  const selectedSourceAccount = accounts.find(
-    (account) => String(account.id) === String(form.from_account_id),
-  );
-
-  // Get the available balance of the source account.
-  const availableBalance = Number(selectedSourceAccount?.current_balance || 0);
 
   // Update form fields.
   const handleChange = (event) => {
     const { name, value } = event.target;
 
-    setForm((previousForm) => ({
-      ...previousForm,
+    setForm((previous) => ({
+      ...previous,
       [name]: value,
     }));
   };
 
-  // Submit a transfer.
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  // Find the selected source account.
+  const selectedFromAccount = accounts.find(
+    (account) => String(account.id) === String(form.from_account_id),
+  );
 
-    const fromId = Number(form.from_account_id);
-    const toId = Number(form.to_account_id);
-    const amount = Number(form.amount);
+  // Find the selected destination account.
+  const selectedToAccount = accounts.find(
+    (account) => String(account.id) === String(form.to_account_id),
+  );
 
-    // Validate source account.
-    if (!form.from_account_id) {
-      showNotification("Please select a source account.", "error");
-      return;
-    }
-
-    // Validate destination account.
-    if (!form.to_account_id) {
-      showNotification("Please select a destination account.", "error");
-      return;
-    }
-
-    // Prevent transfers to the same account.
-    if (fromId === toId) {
-      showNotification(
-        "Source and destination accounts must be different.",
-        "error",
-      );
-      return;
-    }
-
-    // Validate transfer amount.
-    if (!Number.isFinite(amount) || amount <= 0 || amount >= 10000000000) {
-      showNotification("Please enter a valid transfer amount.", "error");
-      return;
-    }
-
-    // Check available balance before submitting.
-    if (amount > availableBalance) {
-      showNotification("Insufficient account balance.", "error");
-      return;
-    }
-
-    // Validate transfer date.
-    if (!form.transfer_date) {
-      showNotification("Please select a transfer date.", "error");
-      return;
-    }
-
-    // Prepare transfer data.
-    const transferData = {
-      from_account_id: fromId,
-      to_account_id: toId,
-      amount,
-      transfer_date: form.transfer_date,
-      description: form.description.trim(),
-    };
-
-    try {
-      setSaving(true);
-
-      // Call the backend transfer API.
-      const result = await createTransfer(transferData);
-
-      if (!result.success) {
-        showNotification(
-          result.message || "Unable to complete transfer.",
-          "error",
-        );
-        return;
-      }
-
-      showNotification("Money transferred successfully.");
-
-      // Reset the form.
-      setForm(initialForm);
-
-      // Refresh balances and transfer history.
-      await loadPageData();
-    } catch (error) {
-      console.error("Create transfer error:", error);
-
-      showNotification(
-        error.response?.data?.message || "Unable to complete the transfer.",
-        "error",
-      );
-
-      // Refresh balances in case the backend rejected the transfer.
-      await loadPageData();
-    } finally {
-      setSaving(false);
-    }
+  // Calculate account balance.
+  const getBalance = (account) => {
+    return Number(account?.current_balance ?? account?.opening_balance ?? 0);
   };
 
-  // Calculate total account balance.
+  // Calculate summary values.
   const totalBalance = accounts.reduce(
-    (total, account) => total + Number(account.current_balance || 0),
+    (total, account) => total + getBalance(account),
     0,
   );
 
-  // Calculate total amount transferred.
   const totalTransferred = transfers.reduce(
     (total, transfer) => total + Number(transfer.amount || 0),
     0,
   );
 
+  // Submit a new account transfer.
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    const amount = Number(form.amount);
+
+    // Validate source account.
+    if (!form.from_account_id) {
+      setError("Please select a source account.");
+      return;
+    }
+
+    // Validate destination account.
+    if (!form.to_account_id) {
+      setError("Please select a destination account.");
+      return;
+    }
+
+    // Prevent transferring to the same account.
+    if (form.from_account_id === form.to_account_id) {
+      setError("Source and destination accounts must be different.");
+      return;
+    }
+
+    // Validate transfer amount.
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("Please enter a valid transfer amount.");
+      return;
+    }
+
+    // Check source account balance.
+    if (amount > getBalance(selectedFromAccount)) {
+      setError("Insufficient balance in the source account.");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+
+      await createTransfer({
+        from_account_id: Number(form.from_account_id),
+        to_account_id: Number(form.to_account_id),
+        amount,
+        transfer_date: form.transfer_date,
+        description: form.description.trim(),
+      });
+
+      setSuccess("Money transferred successfully!");
+
+      // Reset the form after a successful transfer.
+      setForm({
+        from_account_id: "",
+        to_account_id: "",
+        amount: "",
+        transfer_date: new Date().toISOString().slice(0, 10),
+        description: "",
+      });
+
+      // Refresh balances and transfer history.
+      await loadData();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Display loading indicator.
+  if (loading) {
+    return (
+      <Box
+        display="flex"
+        justifyContent="center"
+        alignItems="center"
+        minHeight="60vh"
+      >
+        <CircularProgress />
+      </Box>
+    );
+  }
+
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
-      {/* Page heading. */}
+      {/* Page heading */}
       <Stack
         direction={{ xs: "column", sm: "row" }}
         justifyContent="space-between"
-        alignItems={{ xs: "stretch", sm: "center" }}
+        alignItems={{ xs: "flex-start", sm: "center" }}
         spacing={2}
         sx={{ mb: 3 }}
       >
         <Box>
           <Typography variant="h4" fontWeight={700}>
-            Account Transfers
+            Transfers
           </Typography>
 
-          <Typography color="text.secondary" variant="body2" sx={{ mt: 0.5 }}>
-            Move money between your accounts and track your transfers.
+          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+            Transfer money between your accounts.
           </Typography>
         </Box>
 
-        <Button
-          variant="outlined"
-          startIcon={<RefreshRounded />}
-          onClick={loadPageData}
-          disabled={loading}
-        >
-          Refresh
-        </Button>
+        <SwapHorizRoundedIcon sx={{ fontSize: 42, color: "primary.main" }} />
       </Stack>
 
-      {/* Summary cards. */}
+      {/* Error and success messages */}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      {success && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          {success}
+        </Alert>
+      )}
+
+      {/* Summary cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-          <Card sx={{ borderRadius: 3, height: "100%" }}>
+          <Card>
             <CardContent>
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <AccountBalanceWalletRounded color="primary" />
+              <Stack direction="row" spacing={2} alignItems="center">
+                <AccountBalanceWalletRoundedIcon
+                  color="primary"
+                  sx={{ fontSize: 35 }}
+                />
 
                 <Box>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography color="text.secondary" variant="body2">
                     Total Account Balance
                   </Typography>
 
@@ -325,13 +295,13 @@ function Transfers() {
         </Grid>
 
         <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-          <Card sx={{ borderRadius: 3, height: "100%" }}>
+          <Card>
             <CardContent>
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <SwapHorizRounded color="success" />
+              <Stack direction="row" spacing={2} alignItems="center">
+                <ReceiptLongRoundedIcon color="success" sx={{ fontSize: 35 }} />
 
                 <Box>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography color="text.secondary" variant="body2">
                     Total Transfers
                   </Typography>
 
@@ -345,13 +315,16 @@ function Transfers() {
         </Grid>
 
         <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-          <Card sx={{ borderRadius: 3, height: "100%" }}>
+          <Card>
             <CardContent>
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <ArrowUpwardRounded color="warning" />
+              <Stack direction="row" spacing={2} alignItems="center">
+                <TrendingUpRoundedIcon
+                  color="secondary"
+                  sx={{ fontSize: 35 }}
+                />
 
                 <Box>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography color="text.secondary" variant="body2">
                     Total Amount Transferred
                   </Typography>
 
@@ -365,37 +338,24 @@ function Transfers() {
         </Grid>
       </Grid>
 
-      {/* Transfer form. */}
-      <Card sx={{ borderRadius: 3, mb: 3 }}>
+      {/* Transfer form */}
+      <Card sx={{ mb: 3 }}>
         <CardContent sx={{ p: { xs: 2, md: 3 } }}>
-          <Stack
-            direction="row"
-            alignItems="center"
-            spacing={1}
-            sx={{ mb: 2.5 }}
-          >
-            <SwapHorizRounded color="primary" />
-
-            <Typography variant="h6" fontWeight={700}>
-              Transfer Money
-            </Typography>
-          </Stack>
+          <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>
+            Make a Transfer
+          </Typography>
 
           <Divider sx={{ mb: 3 }} />
 
-          {loading ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-              <CircularProgress />
-            </Box>
-          ) : accounts.length < 2 ? (
+          {accounts.length < 2 ? (
             <Alert severity="info">
-              You need at least two accounts to transfer money. Please create
-              another account in Accounts & Wallets.
+              You need at least two accounts to make a transfer. Please create
+              another account first.
             </Alert>
           ) : (
             <Box component="form" onSubmit={handleSubmit}>
-              <Grid container spacing={2.5}>
-                {/* Source account. */}
+              <Grid container spacing={2}>
+                {/* Source account */}
                 <Grid size={{ xs: 12, md: 6 }}>
                   <TextField
                     select
@@ -409,13 +369,13 @@ function Transfers() {
                     {accounts.map((account) => (
                       <MenuItem key={account.id} value={String(account.id)}>
                         {account.account_name} -{" "}
-                        {formatCurrency(account.current_balance)}
+                        {formatCurrency(getBalance(account))}
                       </MenuItem>
                     ))}
                   </TextField>
                 </Grid>
 
-                {/* Destination account. */}
+                {/* Destination account */}
                 <Grid size={{ xs: 12, md: 6 }}>
                   <TextField
                     select
@@ -429,7 +389,7 @@ function Transfers() {
                     {accounts
                       .filter(
                         (account) =>
-                          String(account.id) !== String(form.from_account_id),
+                          String(account.id) !== form.from_account_id,
                       )
                       .map((account) => (
                         <MenuItem key={account.id} value={String(account.id)}>
@@ -439,35 +399,21 @@ function Transfers() {
                   </TextField>
                 </Grid>
 
-                {/* Available balance. */}
-                {selectedSourceAccount && (
-                  <Grid size={{ xs: 12 }}>
-                    <Alert severity="info">
-                      Available balance in{" "}
-                      <strong>{selectedSourceAccount.account_name}</strong>:{" "}
-                      <strong>{formatCurrency(availableBalance)}</strong>
-                    </Alert>
-                  </Grid>
-                )}
-
-                {/* Transfer amount. */}
+                {/* Amount */}
                 <Grid size={{ xs: 12, md: 6 }}>
                   <TextField
                     fullWidth
                     required
                     type="number"
-                    label="Transfer Amount (₹)"
+                    label="Transfer Amount"
                     name="amount"
                     value={form.amount}
                     onChange={handleChange}
-                    inputProps={{
-                      min: "0.01",
-                      step: "0.01",
-                    }}
+                    inputProps={{ min: 0.01, step: 0.01 }}
                   />
                 </Grid>
 
-                {/* Transfer date. */}
+                {/* Transfer date */}
                 <Grid size={{ xs: 12, md: 6 }}>
                   <TextField
                     fullWidth
@@ -477,43 +423,47 @@ function Transfers() {
                     name="transfer_date"
                     value={form.transfer_date}
                     onChange={handleChange}
-                    InputLabelProps={{
-                      shrink: true,
-                    }}
+                    InputLabelProps={{ shrink: true }}
                   />
                 </Grid>
 
-                {/* Description. */}
+                {/* Description */}
                 <Grid size={{ xs: 12 }}>
                   <TextField
                     fullWidth
+                    multiline
+                    rows={2}
                     label="Description"
                     name="description"
                     value={form.description}
                     onChange={handleChange}
-                    placeholder="Example: Monthly savings transfer"
-                    multiline
-                    rows={2}
-                    inputProps={{
-                      maxLength: 255,
-                    }}
+                    placeholder="Enter transfer description"
                   />
                 </Grid>
 
-                {/* Transfer button. */}
+                {/* Selected source account balance */}
+                {selectedFromAccount && (
+                  <Grid size={{ xs: 12 }}>
+                    <Alert severity="info">
+                      Available balance in{" "}
+                      <strong>{selectedFromAccount.account_name}</strong>:{" "}
+                      <strong>
+                        {formatCurrency(getBalance(selectedFromAccount))}
+                      </strong>
+                    </Alert>
+                  </Grid>
+                )}
+
+                {/* Submit button */}
                 <Grid size={{ xs: 12 }}>
                   <Button
                     type="submit"
                     variant="contained"
                     size="large"
-                    startIcon={<SwapHorizRounded />}
-                    disabled={saving}
+                    startIcon={<SwapHorizRoundedIcon />}
+                    disabled={submitting}
                   >
-                    {saving ? (
-                      <CircularProgress size={23} color="inherit" />
-                    ) : (
-                      "Transfer Money"
-                    )}
+                    {submitting ? "Processing..." : "Transfer Money"}
                   </Button>
                 </Grid>
               </Grid>
@@ -522,61 +472,29 @@ function Transfers() {
         </CardContent>
       </Card>
 
-      {/* Transfer history. */}
-      <Card sx={{ borderRadius: 3 }}>
-        <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+      {/* Transfer history */}
+      <Card>
+        <CardContent>
           <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>
             Transfer History
           </Typography>
 
           <Divider sx={{ mb: 2 }} />
 
-          {loading ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-              <CircularProgress />
-            </Box>
-          ) : transfers.length === 0 ? (
-            <Box sx={{ textAlign: "center", py: 5 }}>
-              <SwapHorizRounded
-                sx={{ fontSize: 50, color: "text.secondary", mb: 1 }}
-              />
-
-              <Typography variant="h6" fontWeight={600}>
-                No transfers yet
-              </Typography>
-
-              <Typography color="text.secondary" variant="body2">
-                Your account transfers will appear here.
-              </Typography>
-            </Box>
+          {transfers.length === 0 ? (
+            <Typography color="text.secondary" sx={{ py: 3 }}>
+              No transfers found. Your transfer history will appear here.
+            </Typography>
           ) : (
-            <TableContainer component={Paper} variant="outlined">
+            <TableContainer>
               <Table>
                 <TableHead>
                   <TableRow>
-                    <TableCell>
-                      <strong>Date</strong>
-                    </TableCell>
-
-                    <TableCell>
-                      <strong>From Account</strong>
-                    </TableCell>
-
-                    <TableCell>
-                      <strong>To Account</strong>
-                    </TableCell>
-
-                    <TableCell>
-                      <strong>Description</strong>
-                    </TableCell>
-
-                    <TableCell align="right">
-                      <strong>Amount</strong>
-                    </TableCell>
-
-                    <TableCell align="center">
-                      <strong>Status</strong>
-                    </TableCell>
+                    <TableCell>Date</TableCell>
+                    <TableCell>From Account</TableCell>
+                    <TableCell>To Account</TableCell>
+                    <TableCell>Description</TableCell>
+                    <TableCell align="right">Amount</TableCell>
                   </TableRow>
                 </TableHead>
 
@@ -587,39 +505,16 @@ function Transfers() {
                         {formatDate(transfer.transfer_date)}
                       </TableCell>
 
-                      <TableCell>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <ArrowUpwardRounded color="error" fontSize="small" />
+                      <TableCell>{transfer.from_account_name || "-"}</TableCell>
 
-                          <Typography variant="body2">
-                            {transfer.from_account_name}
-                          </Typography>
-                        </Stack>
-                      </TableCell>
-
-                      <TableCell>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <ArrowDownwardRounded
-                            color="success"
-                            fontSize="small"
-                          />
-
-                          <Typography variant="body2">
-                            {transfer.to_account_name}
-                          </Typography>
-                        </Stack>
-                      </TableCell>
+                      <TableCell>{transfer.to_account_name || "-"}</TableCell>
 
                       <TableCell>{transfer.description || "-"}</TableCell>
 
                       <TableCell align="right">
-                        <Typography fontWeight={700}>
+                        <Typography fontWeight={600}>
                           {formatCurrency(transfer.amount)}
                         </Typography>
-                      </TableCell>
-
-                      <TableCell align="center">
-                        <Chip label="Completed" color="success" size="small" />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -629,37 +524,6 @@ function Transfers() {
           )}
         </CardContent>
       </Card>
-
-      {/* Notifications. */}
-      <Snackbar
-        open={notification.open}
-        autoHideDuration={4000}
-        onClose={() =>
-          setNotification((previous) => ({
-            ...previous,
-            open: false,
-          }))
-        }
-        anchorOrigin={{
-          vertical: "bottom",
-          horizontal: "right",
-        }}
-      >
-        <Alert
-          severity={notification.severity}
-          variant="filled"
-          onClose={() =>
-            setNotification((previous) => ({
-              ...previous,
-              open: false,
-            }))
-          }
-        >
-          {notification.message}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 }
-
-export default Transfers;
